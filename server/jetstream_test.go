@@ -24156,6 +24156,26 @@ func TestJetStreamGetNoHeaders(t *testing.T) {
 		require_Equal(t, headers.Get("Nats-Sequence"), _EMPTY_)
 		require_Equal(t, headers.Get("Nats-Time-Stamp"), _EMPTY_)
 	})
+
+	t.Run("DirectGetBatch", func(t *testing.T) {
+		for range 2 {
+			_, err := js.PublishMsg(msg)
+			require_NoError(t, err)
+		}
+
+		for _, noHeaders := range []bool{false, true} {
+			sub := natsSubSync(t, nc, nats.NewInbox())
+			req := fmt.Appendf(nil, `{"seq":1,"batch":2,"no_hdr":%v}`, noHeaders)
+			require_NoError(t, nc.PublishRequest(fmt.Sprintf(JSDirectMsgGetT, "TEST"), sub.Subject, req))
+			for range 2 {
+				resp := natsNexMsg(t, sub, time.Second)
+				require_True(t, bytes.Equal(resp.Data, msg.Data))
+			}
+			eob := natsNexMsg(t, sub, time.Second)
+			require_Equal(t, eob.Header.Get("Description"), "EOB")
+			require_Equal(t, eob.Header.Get(JSNumPending), "1")
+		}
+	})
 }
 
 func TestJetStreamKVNoSubjectDeleteMarkerOnPurgeMarker(t *testing.T) {
